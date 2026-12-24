@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>한파점검 보고 만들기</title>
+<style>
+body{margin:0;font-family:'Malgun Gothic',sans-serif;background:#eef2f7;display:flex;height:100vh;font-size:14px}
+#form{width:440px;overflow:auto;padding:16px;background:#fff;box-sizing:border-box;flex:none}
+#view{flex:1;overflow:auto;padding:16px}
+h3{color:#102a54;margin:18px 0 6px}
+label{display:block;margin:6px 0 2px;color:#555}
+input,textarea,select,button{font:inherit;padding:5px;box-sizing:border-box}
+input[type=text],textarea{width:100%}
+.sec{border:1px solid #d7dce4;border-radius:6px;padding:8px;margin:8px 0}
+.row{display:flex;gap:6px;margin-top:4px}.row>*{flex:1;min-width:0}
+button{cursor:pointer}
+.big{width:100%;padding:11px;margin-top:8px;background:#102a54;color:#fff;border:0;border-radius:6px;font-weight:bold}
+canvas{max-width:100%;display:block;margin:0 auto 20px;box-shadow:0 1px 6px #0003;background:#fff}
+#photo{cursor:move;touch-action:none}
+.hint{color:#666;font-size:12px;line-height:1.6}
+#sheet{position:fixed;inset:0;background:#000d;display:none;flex-direction:column;padding:12px;gap:8px;z-index:9}
+#sheet img{flex:1;min-height:0;object-fit:contain}#sheet p{color:#fff;text-align:center;margin:0}
+.pick{display:block;margin-top:6px;padding:9px;border:1px dashed #215096;border-radius:6px;color:#215096;text-align:center;cursor:pointer}
+@media(max-width:800px){body{display:block;height:auto;font-size:16px}#form{width:100%}#view{padding:8px}#photo{cursor:pointer;touch-action:manipulation}}
+@media(pointer:coarse),(max-width:800px){.pc{display:none}}
+</style></head><body>
+<div id="form"><noscript></noscript><p id="nojs" style="color:#c0392b;font-weight:bold">이 글이 보이면 프로그램이 작동하지 않는 미리보기 화면입니다. 브라우저에서 열어야 합니다.</p>
+<div class="pc">
+ <h3>PC: 사진 폴더 한 번에 고르기</h3>
+ <input type="file" id="dir" webkitdirectory multiple>
+ <div class="hint">한파점검 폴더를 고르세요. 미리보기에서 끌기 = 위치 이동, 휠 = 확대, 더블클릭 = 다음 사진</div>
+</div>
+ <h3>1. 동별 사진 · 내용</h3>
+ <div class="hint">칸마다 <b>사진 선택</b>을 눌러 갤러리에서 고르세요. 미리보기의 사진을 톡 누르면 다음 사진으로 바뀝니다.</div>
+ <div class="hint">날짜가 바뀌면 온도와 결과는 비워집니다. 그날 값을 새로 넣으세요.</div>
+ <div id="secs"></div>
+ <button id="add">+ 칸 추가</button>
+ <h3>2. 공통 문구</h3>
+ <div id="common"></div>
+ <h3>3. 저장 · 카톡 보내기</h3>
+ <button class="big" id="savePhoto">사진 만들기</button>
+ <button class="big" id="saveText">보고문 이미지 만들기</button>
+ <button class="big" id="copy">보고문 글자 복사 (카톡 붙여넣기용)</button>
+</div>
+<div id="view"><canvas id="photo"></canvas><canvas id="report"></canvas></div>
+<div id="sheet"><p>이미지를 길게 눌러도 저장할 수 있습니다</p><img id="out" alt=""><button class="big" id="share">카톡 등으로 공유</button><button class="big" id="dl">저장</button><button class="big" id="close">닫기</button></div>
+<script>
+const KEY='coldwave-report-v1';
+const now=new Date(), today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+const sec=(name,folder,count,extra)=>Object.assign({name,folder,count,temp:'',status:'',work:false},extra);
+const defaults=()=>({date:today,title:'한파 대비 건물동 점검결과',subtitle:'셔터 · 루버 · 창문 · Unit Heater 관리상태 점검',
+ forecast:'12/25(금) 오후부터 한파 예보',intro:'12/25(금) 오후부터 한파가 예보되어\n건물동 점검 결과를 공유드립니다.',
+ items:'셔터, 루버, 창문, 출입문 개폐 및 밀폐상태\nUnit Heater 관리상태',
+ actions:'한파 기간 개방 개소 수시 확인\n동파 취약부위 순찰 강화',summary:'',band:'한파 기간 수시 순찰  |  동파 취약부위 집중 관리',
+ work:'동파 취약부위 비닐보양 작업 완료',
+ secs:[sec('GT동','GT',3),sec('ST동','ST',3),sec('HRSG동','HRSG',3),sec('소방펌프실','소방펌프실',3),sec('WT/WWT동','수처리',3),sec('비닐보양 (정비팀)','비닐보양',4,{work:true})]});
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S)S=defaults();
+if(S.date!==today){S.date=today;S.summary='';S.secs.forEach(s=>{s.temp='';s.status=''})}
+let folders={}, views={}, slots=[];
+const picked=new Map(), cache=new Map();
+const photos=s=>picked.get(s)||folders[s.folder.trim()]||[];
+const $=id=>document.getElementById(id);
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+const day=()=>{const [y,m,d]=S.date.split('-').map(Number);return {y,m,d,w:'일월화수목금토'[new Date(y,m-1,d).getDay()]}};
+const lines=t=>t.split('\n').map(x=>x.trim()).filter(Boolean);
+const checks=()=>S.secs.filter(s=>!s.work);
+const summary=()=>S.summary.trim()||(checks().every(s=>s.status==='양호')?'전 개소 양호':checks().some(s=>!s.status)?'(결과 미입력)':'조치 필요 개소 있음');
+
+function el(tag,props,parent){const e=Object.assign(document.createElement(tag),props);if(parent)parent.appendChild(e);return e}
+function field(parent,obj,key,attrs){const e=el(attrs.rows?'textarea':'input',attrs,parent);e.value=obj[key];e.oninput=()=>{obj[key]=e.value;draw()};return e}
+function buildForm(){
+ const c=$('common');c.innerHTML='';
+ [['date','점검일자',{type:'date'}],['title','제목',{type:'text'}],['subtitle','사진 상단 점검항목',{type:'text'}],
+  ['forecast','사진 하단 한파 예보 (날짜 확인)',{type:'text'}],['band','사진 하단 관리 문구',{type:'text'}],['summary','종합 결과 (비워두면 자동)',{type:'text'}],
+  ['intro','보고문 첫 문장 (날짜 확인)',{rows:2}],['items','보고문 점검항목',{rows:2}],['work','보고문 비닐보양 내용 (비우면 생략)',{rows:2}],['actions','보고문 향후조치',{rows:2}]]
+ .forEach(([k,t,a])=>{el('label',{textContent:t},c);field(c,S,k,a)});
+ const box=$('secs');box.innerHTML='';
+ S.secs.forEach((s,i)=>{
+  const d=el('div',{className:'sec'},box);
+  let r=el('div',{className:'row'},d);
+  field(r,s,'name',{type:'text',placeholder:'이름'});field(r,s,'folder',{type:'text',placeholder:'사진 폴더 이름'});
+  r=el('div',{className:'row'},d);
+  if(!s.work){
+   field(r,s,'temp',{type:'text',placeholder:'온도 (예: 17)'});
+   const sel=el('select',{},r);['','양호','조치완료','조치필요'].forEach(v=>el('option',{value:v,textContent:v||'결과 선택'},sel));
+   sel.value=s.status;sel.onchange=()=>{s.status=sel.value;draw()};
+  }
+  const n=el('select',{},r);[1,2,3,4].forEach(v=>el('option',{value:v,textContent:'사진 '+v+'장'},n));
+  n.value=s.count;n.onchange=()=>{s.count=+n.value;draw()};
+  el('button',{textContent:'삭제',onclick:()=>{if(confirm(s.name+' 칸을 삭제할까요?')){S.secs.splice(i,1);views={};buildForm();draw()}}},r);
+ 
+  const lb=el('label',{className:'pick'},d), n2=(picked.get(s)||[]).length;
+  lb.textContent=n2?`사진 ${n2}장 선택됨 (다시 고르기)`:'사진 선택';
+  el('input',{type:'file',accept:'image/*',multiple:true,hidden:true,onchange:e=>{
+   if(!e.target.files.length)return;
+   picked.set(s,[...e.target.files]);s.count=Math.min(e.target.files.length,4);
+   Object.keys(views).forEach(k=>{if(k.startsWith(i+'-'))delete views[k]});buildForm();draw()}},lb);
+ });
+}
+
+function loadFiles(files){
+ folders={};views={};
+ [...files].forEach(f=>{
+  const p=(f.webkitRelativePath||f.relPath||'').split('/');
+  if(p.length<2||!/\.(jpe?g|png)$/i.test(f.name)||/ \(\d+\)\./.test(f.name))return;
+  (folders[p[p.length-2]]=folders[p[p.length-2]]||[]).push(f);
+ });
+ Object.values(folders).forEach(a=>a.sort((x,y)=>x.name.localeCompare(y.name)));
+ draw();
+}
+function view(si,j){
+ const k=si+'-'+j;
+ return views[k]=views[k]||{index:j,zoom:1,cx:.5,cy:.5,img:null,file:null};
+}
+function image(v,list){
+ const f=list[v.index%list.length];
+ if(!cache.has(f)){
+  cache.set(f,null);
+  const i=new Image(), u=URL.createObjectURL(f);
+  i.onload=()=>{const k=Math.min(1,1800/Math.max(i.naturalWidth,i.naturalHeight)), c=document.createElement('canvas');
+   c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);
+   cache.set(f,c);URL.revokeObjectURL(u);draw()};
+  i.src=u;
+ }
+ return cache.get(f);
+}
+
+function text(g,t,x,y,size,color,o={}){
+ const font=s=>(o.bold===false?'':'bold ')+s+"px 'Malgun Gothic'";
+ g.font=font(size);
+ while(o.max&&g.measureText(t).width>o.max&&size>14)g.font=font(--size);
+ g.fillStyle=color;g.textAlign=o.align||'left';g.textBaseline='middle';g.fillText(t,x,y);
+}
+const rect=(g,x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+const NAVY='#102a54',BLUE='#215096',GREEN='#22a05a',RED='#c0392b';
+
+function drawPhoto(){
+ const W=1904,CH=440,G=8,M=24,H=66,TOP=210,BW=(W-3*M)/2,BH=H+CH,HT=TOP+Math.ceil(S.secs.length/2)*(BH+M);
+ const c=$('photo');c.width=W;c.height=HT+230+M;const g=c.getContext('2d');g.imageSmoothingQuality='high';slots=[];
+ const d=day();
+ rect(g,0,0,W,c.height,'#eef2f7');rect(g,0,0,W,TOP-M,NAVY);
+ text(g,S.title,W/2,70,72,'#fff',{align:'center',max:W-80});
+ text(g,`${d.y}. ${d.m}. ${d.d}.(${d.w})  |  ${S.subtitle}`,W/2,143,34,'#bed7ff',{align:'center',bold:false,max:W-80});
+ S.secs.forEach((s,i)=>{
+  const wide=i===S.secs.length-1&&i%2===0, x=M+(i%2)*(BW+M), y=TOP+Math.floor(i/2)*(BH+M), w=wide?W-2*M:BW;
+  rect(g,x,y,w,H,BLUE);
+  text(g,s.name+(!s.work&&s.temp?`  |  실내온도 ${s.temp}℃`:''),x+20,y+H/2,36,'#fff',{max:w-180});
+  const badge=s.work?'완료':s.status||'미입력';
+  g.fillStyle=badge==='양호'||badge==='완료'?GREEN:badge==='미입력'?'#888':badge==='조치필요'?RED:'#d98a00';
+  g.beginPath();g.roundRect?g.roundRect(x+w-140,y+11,126,H-22,22):g.rect(x+w-140,y+11,126,H-22);g.fill();
+  text(g,badge,x+w-77,y+H/2,28,'#fff',{align:'center'});
+  const list=photos(s), n=list.length?Math.min(s.count,list.length):s.count, pw=(w-G*(n-1))/n;
+  for(let j=0;j<n;j++){
+   const px=x+j*(pw+G), py=y+H, v=view(i,j);
+   rect(g,px,py,pw,CH,'#d7dce4');
+   const img=list.length&&image(v,list);
+   if(!img){text(g,list.length?'불러오는 중':'사진 없음',px+pw/2,py+CH/2,26,'#777',{align:'center'});continue}
+   const k=Math.max(pw/img.width,CH/img.height)*v.zoom, sw=pw/k, sh=CH/k;
+   const sx=(img.width-sw)*v.cx, sy=(img.height-sh)*v.cy;
+   g.drawImage(img,sx,sy,sw,sh,px,py,pw,CH);
+   slots.push({x:px,y:py,w:pw,h:CH,v,k,iw:img.width,ih:img.height,sw,sh,len:list.length});
+  }
+ });
+ rect(g,M,HT,W-2*M,230,NAVY);
+ text(g,'점검결과 종합 : '+summary(),W/2,HT+75,58,'#fff',{align:'center',max:W-120});
+ text(g,[S.forecast,S.band].filter(Boolean).join('  |  '),W/2,HT+165,34,'#bed7ff',{align:'center',bold:false,max:W-120});
+}
+
+function wrap(g,t,max){
+ const out=[];
+ t.split('\n').forEach(p=>{let l='';for(const ch of p){if(l&&g.measureText(l+ch).width>max){out.push(l);l=ch}else l+=ch}out.push(l)});
+ return out;
+}
+function drawReport(){
+ const W=1080,M=80,INK='#232323',LINE='#d7dce4',d=day();
+ const big=document.createElement('canvas');big.width=W;big.height=5000;const g=big.getContext('2d');
+ rect(g,0,0,W,5000,'#fff');let y=100;
+ text(g,S.title+' 보고',W/2,y,54,NAVY,{align:'center',max:W-2*M});y+=78;
+ rect(g,M,y,W-2*M,4,NAVY);y+=75;
+ const body=(t,x)=>{g.font="36px 'Malgun Gothic'";wrap(g,t,W-M-x).forEach(l=>{text(g,l,x,y,36,INK,{bold:false});y+=60})};
+ const head=t=>{y+=40;rect(g,M,y-18,9,38,NAVY);text(g,t,M+28,y,39,NAVY);y+=72};
+ const item=t=>{g.beginPath();g.arc(M+38,y,5,0,7);g.fillStyle=INK;g.fill();body(t,M+62)};
+ body(S.intro,M);
+ head('점검일자');item(`${d.m}/${d.d}(${d.w})`);
+ head('점검항목');lines(S.items).forEach(item);
+ head('점검결과');
+ const hr=()=>rect(g,M+28,y-38,W-2*M-28,2,LINE);
+ checks().forEach(s=>{hr();
+  text(g,s.name,M+62,y,36,INK,{bold:false,max:430});
+  text(g,s.status||'미입력',610,y,36,s.status==='양호'?'#228c50':s.status?RED:'#888');
+  if(s.temp)text(g,`(${s.temp}℃)`,W-M-20,y,36,INK,{bold:false,align:'right'});y+=76});
+ hr();y-=20;
+ const works=S.secs.filter(s=>s.work);
+ if(works.length&&S.work.trim()){head(works[0].name);lines(S.work).forEach(item)}
+ head('향후조치');lines(S.actions).forEach(item);
+ y+=20;rect(g,M,y,W-2*M,2,LINE);y+=60;
+ text(g,'이상입니다.',W-M,y,36,INK,{bold:false,align:'right'});y+=90;
+ const c=$('report');c.width=W;c.height=y;c.getContext('2d').drawImage(big,0,0);
+}
+function plain(){
+ const d=day(), works=S.secs.filter(s=>s.work);
+ let t=`[${S.title} 보고]\n\n${S.intro}\n\n■ 점검일자 : ${d.m}/${d.d}(${d.w})\n■ 점검항목\n${lines(S.items).map(x=>' - '+x).join('\n')}\n\n■ 점검결과\n`;
+ t+=checks().map(s=>` - ${s.name} : ${s.status||'미입력'}${s.temp?` (${s.temp}℃)`:''}`).join('\n');
+ if(works.length&&S.work.trim())t+=`\n\n■ ${works[0].name}\n${lines(S.work).map(x=>' - '+x).join('\n')}`;
+ return t+`\n\n■ 향후조치\n${lines(S.actions).map(x=>' - '+x).join('\n')}\n\n이상입니다.`;
+}
+function draw(){save();drawPhoto();drawReport()}
+
+function ready(){
+ const miss=checks().filter(s=>!s.status).map(s=>s.name);
+ return !miss.length||confirm('결과가 비어 있습니다: '+miss.join(', ')+'\n그래도 저장할까요?');
+}
+let out=null;
+function download(id,name,type){
+ $(id).toBlob(b=>{
+  out={blob:b,file:new File([b],name,{type}),name};
+  URL.revokeObjectURL($('out').src);$('out').src=URL.createObjectURL(b);
+  $('share').hidden=!(navigator.canShare&&navigator.canShare({files:[out.file]}));
+  $('sheet').style.display='flex';
+ },type,.9);
+}
+$('share').onclick=()=>navigator.share({files:[out.file]}).catch(e=>{if(e.name!=='AbortError')alert('공유가 안 됩니다. 저장을 누르거나 이미지를 길게 눌러 저장하세요.')});
+$('dl').onclick=()=>el('a',{href:URL.createObjectURL(out.blob),download:out.name}).click();
+$('close').onclick=()=>$('sheet').style.display='none';
+$('savePhoto').onclick=()=>{
+ const empty=S.secs.filter(s=>!photos(s).length).map(s=>s.name);
+ if(empty.length&&!confirm('사진이 없는 칸이 있습니다: '+empty.join(', ')+'\n그래도 저장할까요?'))return;
+ if(ready())download('photo',`한파점검_결과_${S.date}.jpg`,'image/jpeg');
+};
+$('saveText').onclick=()=>{if(ready())download('report',`한파점검_보고문_${S.date}.png`,'image/png')};
+$('copy').onclick=()=>{if(ready())navigator.clipboard.writeText(plain()).then(()=>alert('복사했습니다. 카톡에 붙여넣으세요.'),()=>prompt('아래 글을 복사하세요',plain()))};
+$('add').onclick=()=>{S.secs.push(sec('새 칸','',3));buildForm();draw()};
+$('dir').onchange=e=>loadFiles(e.target.files);
+
+const pc=$('photo');let drag=null;
+const at=e=>{const r=pc.getBoundingClientRect(),q=pc.width/r.width,x=(e.clientX-r.left)*q,y=(e.clientY-r.top)*q;
+ return {x,y,s:slots.find(s=>x>=s.x&&x<s.x+s.w&&y>=s.y&&y<s.y+s.h)}};
+const clamp=v=>Math.min(1,Math.max(0,v));
+let touch=false;
+const next=p=>{const v=p.s.v;Object.assign(v,{index:(v.index+1)%p.s.len,zoom:1,cx:.5,cy:.5});drawPhoto()};
+pc.onclick=e=>{const p=at(e);if(touch&&p.s)next(p)};
+pc.onpointerdown=e=>{touch=e.pointerType==='touch';if(touch)return;const p=at(e);if(p.s){drag={p,cx:p.s.v.cx,cy:p.s.v.cy};pc.setPointerCapture(e.pointerId)}};
+pc.onpointermove=e=>{if(!drag)return;const p=at(e),s=drag.p.s;
+ if(s.iw-s.sw>1)s.v.cx=clamp(drag.cx-(p.x-drag.p.x)/s.k/(s.iw-s.sw));
+ if(s.ih-s.sh>1)s.v.cy=clamp(drag.cy-(p.y-drag.p.y)/s.k/(s.ih-s.sh));
+ drawPhoto()};
+pc.onpointerup=pc.onpointercancel=()=>drag=null;
+pc.addEventListener('wheel',e=>{const p=at(e);if(!p.s)return;e.preventDefault();
+ p.s.v.zoom=Math.min(6,Math.max(1,p.s.v.zoom*(e.deltaY<0?1.1:1/1.1)));drawPhoto()},{passive:false});
+pc.ondblclick=e=>{const p=at(e);if(!touch&&p.s)next(p)};
+
+document.getElementById("nojs").remove();
+buildForm();draw();
+</script></body></html>
