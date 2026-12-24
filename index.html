@@ -56,6 +56,7 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S)S=defaults();
 if(S.v!==4){const n=defaults();if(S.v!==3){if(S.v!==2)Object.assign(S,{intro:n.intro,forecast:n.forecast});S.items=n.items}S.subtitle=n.subtitle;S.v=4}
+if(S.time===undefined)S.time='07:00';
 if(S.date!==today){S.date=today;S.summary='';S.secs.forEach(s=>{s.temp='';s.status=''})}
 let folders={}, views={}, slots=[];
 const picked=new Map(), cache=new Map();
@@ -63,6 +64,7 @@ const photos=s=>picked.get(s)||folders[s.folder.trim()]||[];
 const $=id=>document.getElementById(id);
 const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
 const day=()=>{const [y,m,d]=S.date.split('-').map(Number);return {y,m,d,w:'일월화수목금토'[new Date(y,m-1,d).getDay()]}};
+const when=()=>{const d=day();return `${d.m}월 ${d.d}일(${d.w}) ${S.time}`.trim()};
 const lines=t=>t.split('\n').map(x=>x.trim()).filter(Boolean);
 const checks=()=>S.secs.filter(s=>!s.work);
 const on=k=>S[k]??(k==='useEnd'||today<='2026-12-24');
@@ -73,7 +75,7 @@ function el(tag,props,parent){const e=Object.assign(document.createElement(tag),
 function field(parent,obj,key,attrs){const e=el(attrs.rows?'textarea':'input',attrs,parent);e.value=obj[key];e.oninput=()=>{obj[key]=e.value;draw()};return e}
 function buildForm(){
  const c=$('common');c.innerHTML='';
- [['date','점검일자',{type:'date'}],['title','제목',{type:'text'}],['subtitle','사진 상단 점검항목',{type:'text'}],
+ [['date','점검일자 (오늘 날짜 고정)',{type:'date',disabled:true}],['time','점검시간',{type:'time'}],['title','제목',{type:'text'}],['subtitle','사진 상단 점검항목',{type:'text'}],
   ['forecast','사진 하단 한파 예보 (날짜 확인)',{type:'text'}],['band','사진 하단 관리 문구',{type:'text'}],['summary','종합 결과 (비워두면 자동)',{type:'text'}],
   ['intro','보고문 첫 문장 (날짜 확인)',{rows:2}],['items','보고문 점검항목',{rows:2}],['work','보고문 비닐보양 내용 (비우면 생략)',{rows:2}],['actions','보고문 향후조치',{rows:2}]]
  .forEach(([k,t,a])=>{el('label',{textContent:t},c);field(c,S,k,a)});
@@ -143,7 +145,7 @@ function drawPhoto(){
  const d=day();
  rect(g,0,0,W,c.height,'#eef2f7');rect(g,0,0,W,TOP-M,NAVY);
  text(g,S.title,W/2,70,72,'#fff',{align:'center',max:W-80});
- text(g,`${d.y}. ${d.m}. ${d.d}.(${d.w})  |  ${S.subtitle}`,W/2,143,34,'#bed7ff',{align:'center',bold:false,max:W-80});
+ text(g,`${d.y}. ${d.m}. ${d.d}.(${d.w}) ${S.time}  |  ${S.subtitle}`,W/2,143,34,'#bed7ff',{align:'center',bold:false,max:W-80});
  list0.forEach(({s,i:si},i)=>{
   const wide=i===list0.length-1&&i%2===0, x=M+(i%2)*(BW+M), y=TOP+Math.floor(i/2)*(BH+M), w=wide?W-2*M:BW;
   rect(g,x,y,w,H,BLUE);
@@ -184,7 +186,7 @@ function drawReport(){
  const head=t=>{y+=40;rect(g,M,y-18,9,38,NAVY);text(g,t,M+28,y,39,NAVY);y+=72};
  const item=t=>{g.beginPath();g.arc(M+38,y,5,0,7);g.fillStyle=INK;g.fill();body(t,M+62)};
  S.intro.split('\n').forEach(l=>{text(g,l,M,y,36,INK,{bold:false,max:W-2*M});y+=60});
- head('점검일자');item(`${d.m}/${d.d}(${d.w})`);
+ head('점검일자');item(when());
  head('점검항목');lines(S.items).forEach(item);
  head('점검결과');
  const hr=()=>rect(g,M+28,y-38,W-2*M-28,2,LINE);
@@ -202,7 +204,7 @@ function drawReport(){
 }
 function plain(){
  const d=day(), works=S.secs.filter(s=>s.work);
- let t=`[${S.title} 보고]\n\n${S.intro}\n\n■ 점검일자 : ${d.m}/${d.d}(${d.w})\n■ 점검항목\n${lines(S.items).map(x=>' - '+x).join('\n')}\n\n■ 점검결과\n`;
+ let t=`[${S.title} 보고]\n\n${S.intro}\n\n■ 점검일자 : ${when()}\n■ 점검항목\n${lines(S.items).map(x=>' - '+x).join('\n')}\n\n■ 점검결과\n`;
  t+=checks().map(s=>` - ${s.name} : ${s.status||'미입력'}${s.temp?` (${s.temp}℃)`:''}`).join('\n');
  if(on('useWork')&&works.length&&S.work.trim())t+=`\n\n■ ${works[0].name}\n${lines(S.work).map(x=>' - '+x).join('\n')}`;
  if(on('useActions'))t+=`\n\n■ 향후조치\n${lines(S.actions).map(x=>' - '+x).join('\n')}`;
