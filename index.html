@@ -47,14 +47,15 @@ const KEY='coldwave-report-v1';
 const now=new Date(), today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
 const sec=(name,folder,count,extra)=>Object.assign({name,folder,count,temp:'',status:'',work:false},extra);
 const defaults=()=>({date:today,title:'한파 대비 건물동 점검결과',subtitle:'셔터 · 루버 · 창문 · Unit Heater 관리상태 점검',
- forecast:'12/25(금) 오후부터 한파 예보',intro:'12/25(금) 오후부터 한파가 예보되어\n건물동 점검 결과를 공유드립니다.',
- items:'셔터, 루버, 창문, 출입문 개폐 및 밀폐상태\nUnit Heater 관리상태',
+ forecast:'동절기 한파 대비',intro:'한파 대비 건물동·발전설비 점검 결과를 공유드립니다.',
+ items:'셔터, 루버, 창문, 출입문 개폐 및 밀폐상태\nUnit Heater 관리상태\n발전설비 전반 점검 결과 특이사항 없음',
  actions:'한파 기간 개방 개소 수시 확인\n동파 취약부위 순찰 강화',summary:'',band:'한파 기간 수시 순찰  |  동파 취약부위 집중 관리',
  work:'동파 취약부위 비닐보양 작업 완료',
  secs:[sec('GT동','GT',3),sec('ST동','ST',3),sec('HRSG동','HRSG',3),sec('소방펌프실','소방펌프실',3),sec('WT/WWT동','수처리',3),sec('비닐보양 (정비팀)','비닐보양',4,{work:true})]});
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S)S=defaults();
+if(S.v!==2){const n=defaults();Object.assign(S,{v:2,intro:n.intro,items:n.items,forecast:n.forecast})}
 if(S.date!==today){S.date=today;S.summary='';S.secs.forEach(s=>{s.temp='';s.status=''})}
 let folders={}, views={}, slots=[];
 const picked=new Map(), cache=new Map();
@@ -182,7 +183,7 @@ function drawReport(){
  const body=(t,x)=>{g.font="36px 'Malgun Gothic'";wrap(g,t,W-M-x).forEach(l=>{text(g,l,x,y,36,INK,{bold:false});y+=60})};
  const head=t=>{y+=40;rect(g,M,y-18,9,38,NAVY);text(g,t,M+28,y,39,NAVY);y+=72};
  const item=t=>{g.beginPath();g.arc(M+38,y,5,0,7);g.fillStyle=INK;g.fill();body(t,M+62)};
- body(S.intro,M);
+ S.intro.split('\n').forEach(l=>{text(g,l,M,y,36,INK,{bold:false,max:W-2*M});y+=60});
  head('점검일자');item(`${d.m}/${d.d}(${d.w})`);
  head('점검항목');lines(S.items).forEach(item);
  head('점검결과');
