@@ -256,4 +256,8 @@ pc.ondblclick=e=>{const p=at(e);if(!touch&&p.s)next(p)};
 
 document.getElementById("nojs").remove();
 buildForm();draw();
+// a page left open overnight reloads when it is looked at again, so the date follows today
+const stale=()=>{if(new Date().toDateString()!==now.toDateString())location.reload()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)stale()});
+window.addEventListener('pageshow',stale);
 </script></body></html>
