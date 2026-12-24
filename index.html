@@ -30,7 +30,11 @@ canvas{max-width:100%;display:block;margin:0 auto 20px;box-shadow:0 1px 6px #000
  <h3>1. 동별 사진 · 내용</h3>
  <div class="hint">칸마다 <b>사진 선택</b>을 눌러 갤러리에서 고르세요. 미리보기의 사진을 톡 누르면 다음 사진으로 바뀝니다.</div>
  <div class="hint">날짜가 바뀌면 온도와 결과는 비워집니다. 그날 값을 새로 넣으세요.</div>
- <div class="sec"><b>넣을 항목</b><br><label><input type="checkbox" id="useWork"> 비닐보양</label><label><input type="checkbox" id="useActions"> 향후조치</label><label><input type="checkbox" id="useEnd"> 이상입니다.</label></div>
+ <div class="sec"><b>넣을 항목</b> <span class="hint">(체크 = 넣기, 제목은 눌러서 수정)</span>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="useWork"><input type="text" id="workTitle"></div>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="useActions"><input type="text" id="actTitle"></div>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="useEnd"><input type="text" id="endText"></div>
+ </div>
  <div id="secs"></div>
  <button id="add">+ 칸 추가</button>
  <h3>2. 공통 문구</h3>
@@ -57,6 +61,8 @@ try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S)S=defaults();
 if(S.v!==4){const n=defaults();if(S.v!==3){if(S.v!==2)Object.assign(S,{intro:n.intro,forecast:n.forecast});S.items=n.items}S.subtitle=n.subtitle;S.v=4}
 if(S.time===undefined)S.time='07:00';
+if(S.actTitle===undefined)S.actTitle='향후조치';
+if(S.endText===undefined)S.endText='이상입니다.';
 if(S.date!==today){S.date=today;S.summary='';S.secs.forEach(s=>{s.temp='';s.status=''})}
 let folders={}, views={}, slots=[];
 const picked=new Map(), cache=new Map();
@@ -197,9 +203,9 @@ function drawReport(){
  hr();y-=20;
  const works=S.secs.filter(s=>s.work);
  if(on('useWork')&&works.length&&S.work.trim()){head(works[0].name);lines(S.work).forEach(item)}
- if(on('useActions')){head('향후조치');lines(S.actions).forEach(item)}
+ if(on('useActions')){head(S.actTitle);lines(S.actions).forEach(item)}
  if(on('useEnd')){y+=20;rect(g,M,y,W-2*M,2,LINE);y+=60;
-  text(g,'이상입니다.',W-M,y,36,INK,{bold:false,align:'right'});y+=90}else y+=40;
+  text(g,S.endText,W-M,y,36,INK,{bold:false,align:'right'});y+=90}else y+=40;
  const c=$('report');c.width=W;c.height=y;c.getContext('2d').drawImage(big,0,0);
 }
 function plain(){
@@ -207,8 +213,8 @@ function plain(){
  let t=`[${S.title} 보고]\n\n${S.intro}\n\n■ 점검일자 : ${when()}\n■ 점검항목\n${lines(S.items).map(x=>' - '+x).join('\n')}\n\n■ 점검결과\n`;
  t+=checks().map(s=>` - ${s.name} : ${s.status||'미입력'}${s.temp?` (${s.temp}℃)`:''}`).join('\n');
  if(on('useWork')&&works.length&&S.work.trim())t+=`\n\n■ ${works[0].name}\n${lines(S.work).map(x=>' - '+x).join('\n')}`;
- if(on('useActions'))t+=`\n\n■ 향후조치\n${lines(S.actions).map(x=>' - '+x).join('\n')}`;
- return on('useEnd')?t+'\n\n이상입니다.':t;
+ if(on('useActions'))t+=`\n\n■ ${S.actTitle}\n${lines(S.actions).map(x=>' - '+x).join('\n')}`;
+ return on('useEnd')?t+'\n\n'+S.endText:t;
 }
 function draw(){save();drawPhoto();drawReport()}
 
@@ -236,6 +242,10 @@ $('savePhoto').onclick=()=>{
 $('saveText').onclick=()=>{if(ready())download('report',`한파점검_보고문_${S.date}.png`,'image/png')};
 $('copy').onclick=()=>{if(ready())navigator.clipboard.writeText(plain()).then(()=>alert('복사했습니다. 카톡에 붙여넣으세요.'),()=>prompt('아래 글을 복사하세요',plain()))};
 ['useWork','useActions','useEnd'].forEach(k=>{$(k).checked=on(k);$(k).onchange=()=>{S[k]=$(k).checked;draw()}});
+const workSec=()=>S.secs.find(s=>s.work), wt=$('workTitle');
+wt.value=workSec()?workSec().name:'';wt.oninput=()=>{if(workSec()){workSec().name=wt.value;draw()}};wt.onchange=buildForm;
+['actTitle','endText'].forEach(k=>{$(k).value=S[k];$(k).oninput=()=>{S[k]=$(k).value;draw()}});
+$('secs').addEventListener('input',()=>{wt.value=workSec()?workSec().name:''});
 $('add').onclick=()=>{S.secs.push(sec('새 칸','',3));buildForm();draw()};
 $('dir').onchange=e=>loadFiles(e.target.files);
 
