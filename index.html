@@ -30,7 +30,7 @@ canvas{max-width:100%;display:block;margin:0 auto 20px;box-shadow:0 1px 6px #000
  <h3>1. 동별 사진 · 내용</h3>
  <div class="hint">칸마다 <b>사진 선택</b>을 눌러 갤러리에서 고르세요. 미리보기의 사진을 톡 누르면 다음 사진으로 바뀝니다.</div>
  <div class="hint">날짜가 바뀌면 온도와 결과는 비워집니다. 그날 값을 새로 넣으세요.</div>
- <div class="sec"><b>넣을 항목</b><br><label><input type="checkbox" id="useWork"> 비닐보양</label><label><input type="checkbox" id="useActions"> 향후조치</label></div>
+ <div class="sec"><b>넣을 항목</b><br><label><input type="checkbox" id="useWork"> 비닐보양</label><label><input type="checkbox" id="useActions"> 향후조치</label><label><input type="checkbox" id="useEnd"> 이상입니다.</label></div>
  <div id="secs"></div>
  <button id="add">+ 칸 추가</button>
  <h3>2. 공통 문구</h3>
@@ -64,7 +64,7 @@ const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
 const day=()=>{const [y,m,d]=S.date.split('-').map(Number);return {y,m,d,w:'일월화수목금토'[new Date(y,m-1,d).getDay()]}};
 const lines=t=>t.split('\n').map(x=>x.trim()).filter(Boolean);
 const checks=()=>S.secs.filter(s=>!s.work);
-const on=k=>S[k]??today<='2026-12-24';
+const on=k=>S[k]??(k==='useEnd'||today<='2026-12-24');
 const shown=()=>S.secs.map((s,i)=>({s,i})).filter(o=>!o.s.work||on('useWork'));
 const summary=()=>S.summary.trim()||(checks().every(s=>s.status==='양호')?'전 개소 양호':checks().some(s=>!s.status)?'(결과 미입력)':'조치 필요 개소 있음');
 
@@ -195,8 +195,8 @@ function drawReport(){
  const works=S.secs.filter(s=>s.work);
  if(on('useWork')&&works.length&&S.work.trim()){head(works[0].name);lines(S.work).forEach(item)}
  if(on('useActions')){head('향후조치');lines(S.actions).forEach(item)}
- y+=20;rect(g,M,y,W-2*M,2,LINE);y+=60;
- text(g,'이상입니다.',W-M,y,36,INK,{bold:false,align:'right'});y+=90;
+ if(on('useEnd')){y+=20;rect(g,M,y,W-2*M,2,LINE);y+=60;
+  text(g,'이상입니다.',W-M,y,36,INK,{bold:false,align:'right'});y+=90}else y+=40;
  const c=$('report');c.width=W;c.height=y;c.getContext('2d').drawImage(big,0,0);
 }
 function plain(){
@@ -205,7 +205,7 @@ function plain(){
  t+=checks().map(s=>` - ${s.name} : ${s.status||'미입력'}${s.temp?` (${s.temp}℃)`:''}`).join('\n');
  if(on('useWork')&&works.length&&S.work.trim())t+=`\n\n■ ${works[0].name}\n${lines(S.work).map(x=>' - '+x).join('\n')}`;
  if(on('useActions'))t+=`\n\n■ 향후조치\n${lines(S.actions).map(x=>' - '+x).join('\n')}`;
- return t+'\n\n이상입니다.';
+ return on('useEnd')?t+'\n\n이상입니다.':t;
 }
 function draw(){save();drawPhoto();drawReport()}
 
@@ -232,7 +232,7 @@ $('savePhoto').onclick=()=>{
 };
 $('saveText').onclick=()=>{if(ready())download('report',`한파점검_보고문_${S.date}.png`,'image/png')};
 $('copy').onclick=()=>{if(ready())navigator.clipboard.writeText(plain()).then(()=>alert('복사했습니다. 카톡에 붙여넣으세요.'),()=>prompt('아래 글을 복사하세요',plain()))};
-['useWork','useActions'].forEach(k=>{$(k).checked=on(k);$(k).onchange=()=>{S[k]=$(k).checked;draw()}});
+['useWork','useActions','useEnd'].forEach(k=>{$(k).checked=on(k);$(k).onchange=()=>{S[k]=$(k).checked;draw()}});
 $('add').onclick=()=>{S.secs.push(sec('새 칸','',3));buildForm();draw()};
 $('dir').onchange=e=>loadFiles(e.target.files);
 
