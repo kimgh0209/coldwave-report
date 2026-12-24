@@ -48,14 +48,14 @@ const now=new Date(), today=[now.getFullYear(),String(now.getMonth()+1).padStart
 const sec=(name,folder,count,extra)=>Object.assign({name,folder,count,temp:'',status:'',work:false},extra);
 const defaults=()=>({date:today,title:'한파 대비 건물동 점검결과',subtitle:'셔터 · 루버 · 창문 · Unit Heater 관리상태 점검',
  forecast:'동절기 한파 대비',intro:'한파 대비 건물동·발전설비 점검 결과를 공유드립니다.',
- items:'셔터, 루버, 창문, 출입문 개폐 및 밀폐상태\nUnit Heater 관리상태\n발전설비 전반 점검 결과 특이사항 없음',
+ items:'셔터, 루버, 창문, 출입문 개폐 및 밀폐상태\nUnit Heater, EHT 상태\n동파 취약부위 순찰 강화\n발전설비 운전·한파대비 상태 모두 특이사항 없음',
  actions:'한파 기간 개방 개소 수시 확인\n동파 취약부위 순찰 강화',summary:'',band:'한파 기간 수시 순찰  |  동파 취약부위 집중 관리',
  work:'동파 취약부위 비닐보양 작업 완료',
  secs:[sec('GT동','GT',3),sec('ST동','ST',3),sec('HRSG동','HRSG',3),sec('소방펌프실','소방펌프실',3),sec('WT/WWT동','수처리',3),sec('비닐보양 (정비팀)','비닐보양',4,{work:true})]});
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S)S=defaults();
-if(S.v!==2){const n=defaults();Object.assign(S,{v:2,intro:n.intro,items:n.items,forecast:n.forecast})}
+if(S.v!==3){const n=defaults();if(S.v!==2)Object.assign(S,{intro:n.intro,forecast:n.forecast});S.items=n.items;S.v=3}
 if(S.date!==today){S.date=today;S.summary='';S.secs.forEach(s=>{s.temp='';s.status=''})}
 let folders={}, views={}, slots=[];
 const picked=new Map(), cache=new Map();
